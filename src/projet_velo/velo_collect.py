@@ -7,7 +7,7 @@ import requests
 
 from .functions import fetch_station_status, load_config
 
-CSV_HEADER = [
+COLONNES_CSV = [
     "timestamp",
     "station_id",
     "bikes",
@@ -19,140 +19,137 @@ CSV_HEADER = [
 ]
 
 
-def _parse_end_time(args, start_time: datetime) -> datetime | None:
-    """Calcule la date/heure d'arrêt à partir de --duration ou --until."""
+def calculer_fin(args, debut):
     if args.duration:
-        match = re.fullmatch(r"(\d+)([hms])", args.duration.strip().lower())
-        if not match:
+        verif = re.fullmatch(r"(\d+)([hms])", args.duration.strip().lower())
+        if not verif:
             raise ValueError("Format de durée invalide (exemples : 3h, 90m, 120s).")
-        val, unit = int(match.group(1)), match.group(2)
-        if unit == "h":
-            return start_time + timedelta(hours=val)
-        if unit == "m":
-            return start_time + timedelta(minutes=val)
-        return start_time + timedelta(seconds=val)
+        valeur, unite = int(verif.group(1)), verif.group(2)
+        if unite == "h":
+            return debut + timedelta(hours=valeur)
+        if unite == "m":
+            return debut + timedelta(minutes=valeur)
+        return debut + timedelta(seconds=valeur)
 
     if args.until:
         try:
-            target = datetime.strptime(args.until, "%Y-%m-%d %H:%M").astimezone()
+            date_fin = datetime.strptime(args.until, "%Y-%m-%d %H:%M").astimezone()
         except ValueError:
             raise ValueError('Format de date invalide. Attendu : "AAAA-MM-JJ HH:MM".')
-        if target <= start_time:
+        if date_fin <= debut:
             raise ValueError("La date --until doit être postérieure à l'heure actuelle.")
-        return target
+        return date_fin
 
     return None
 
 
-def _save_snapshot(history_dir: Path, now_local: datetime, stations: list[dict]) -> None:
-    """Enregistre un relevé dans le fichier CSV correspondant à la date locale."""
-    history_dir.mkdir(parents=True, exist_ok=True)
-    csv_path = history_dir / f"{now_local.strftime('%Y-%m-%d')}.csv"
-    file_exists = csv_path.is_file()
+def sauvegarder_releve(dossier_historique, maintenant, stations):
+    dossier_historique.mkdir(parents=True, exist_ok=True)
+    fichier_csv = dossier_historique / f"{maintenant.strftime('%Y-%m-%d')}.csv"
+    existe_deja = fichier_csv.is_file()
 
-    ts_iso = now_local.isoformat(timespec="seconds")
+    date_iso = maintenant.isoformat(timespec="seconds")
 
-    with open(csv_path, "a", encoding="utf-8", newline="") as f:
+    with open(fichier_csv, "a", encoding="utf-8", newline="") as f:
         writer = csv.writer(f)
-        if not file_exists:
-            writer.writerow(CSV_HEADER)
+        if not existe_deja:
+            writer.writerow(COLONNES_CSV)
 
         for s in stations:
-            last_rep_ts = s.get("last_reported")
-            if last_rep_ts:
-                last_rep_iso = (
-                    datetime.fromtimestamp(last_rep_ts)
+            dernier_signal = s.get("last_reported")
+            if dernier_signal:
+                signal_iso = (
+                    datetime.fromtimestamp(dernier_signal)
                     .astimezone()
                     .isoformat(timespec="seconds")
                 )
             else:
-                last_rep_iso = ts_iso
+                signal_iso = date_iso
 
             writer.writerow([
-                ts_iso,
+                date_iso,
                 s["station_id"],
                 s.get("num_bikes_available", 0),
                 s.get("num_docks_available", 0),
                 str(bool(s.get("is_installed", False))).lower(),
                 str(bool(s.get("is_renting", False))).lower(),
                 str(bool(s.get("is_returning", False))).lower(),
-                last_rep_iso,
+                signal_iso,
             ])
 
 
-def handle_collect(args) -> int:
-    """Point d'entrée de la commande `velo collect`."""
+def handle_collect(args):
     config = load_config()
 
-    interval = (
+    intervalle = (
         args.interval
         if args.interval is not None
         else config.get("collect", {}).get("interval_seconds", 120)
     )
-    if interval < 60:
-        print(f"Erreur : l'intervalle minimum est de 60 secondes (reçu : {interval}).")
+    if intervalle < 60:
+        print(f"Erreur : l'intervalle minimum est de 60 secondes (reçu : {intervalle}).")
         return 1
 
-    start_time = datetime.now().astimezone()
+    debut = datetime.now().astimezone()
     try:
-        end_time = _parse_end_time(args, start_time)
+        fin = calculer_fin(args, debut)
     except ValueError as e:
         print(f"Erreur : {e}")
         return 1
 
-    gbfs_url = config["network"]["gbfs_url"]
-    history_dir = Path(config["data"]["folder"]) / "vlille" / "history"
+    url_gbfs = config["network"]["gbfs_url"]
+    dossier_historique = Path(config["data"]["folder"]) / "vlille" / "history"
 
-    last_seen_updated: int | None = None
-    snapshots_count = 0
-    first_snap_time: datetime | None = None
-    last_snap_time: datetime | None = None
+    derniere_maj = None
+    nb_releves = 0
+    premier_releve = None
+    dernier_releve = None
 
     print("Démarrage de la collecte (Ctrl+C pour arrêter)...")
 
     try:
         while True:
-            now = datetime.now().astimezone()
-            if end_time and now >= end_time:
+            maintenant = datetime.now().astimezone()
+            if fin and maintenant >= fin:
                 break
 
             try:
-                last_updated, stations = fetch_station_status(gbfs_url)
+                maj_api, stations = fetch_station_status(url_gbfs)
 
-                if last_updated == last_seen_updated:
-                    print(f"[{now.strftime('%H:%M:%S')}] Relevé ignoré (données inchangées).")
+                if maj_api == derniere_maj:
+                    print(f"[{maintenant.strftime('%H:%M:%S')}] Relevé ignoré (données inchangées).")
                 else:
-                    _save_snapshot(history_dir, now, stations)
-                    last_seen_updated = last_updated
-                    snapshots_count += 1
-                    if first_snap_time is None:
-                        first_snap_time = now
-                    last_snap_time = now
+                    sauvegarder_releve(dossier_historique, maintenant, stations)
+                    derniere_maj = maj_api
+                    nb_releves += 1
+                    if premier_releve is None:
+                        premier_releve = maintenant
+                    dernier_releve = maintenant
                     print(
-                        f"[{now.strftime('%H:%M:%S')}] Relevé #{snapshots_count} enregistré ({len(stations)} stations)."
+                        f"[{maintenant.strftime('%H:%M:%S')}] Relevé #{nb_releves} enregistré ({len(stations)} stations)."
                     )
 
             except (requests.RequestException, KeyError, ValueError, RuntimeError, OSError) as e:
                 print(
-                    f"[{now.strftime('%H:%M:%S')}] Erreur lors de la collecte : {e} (nouvel essai au prochain cycle)"
+                    f"[{maintenant.strftime('%H:%M:%S')}] Erreur lors de la collecte : {e} (nouvel essai au prochain cycle)"
                 )
 
             if args.once:
                 break
 
-            sleep_seconds = float(interval)
-            if end_time:
-                remaining = (end_time - datetime.now().astimezone()).total_seconds()
-                if remaining <= 0:
+            pause = float(intervalle)
+            if fin:
+                temps_restant = (fin - datetime.now().astimezone()).total_seconds()
+                if temps_restant <= 0:
                     break
-                sleep_seconds = min(sleep_seconds, remaining)
+                pause = min(pause, temps_restant)
 
-            time.sleep(sleep_seconds)
+            time.sleep(pause)
 
     except KeyboardInterrupt:
         print("\nArrêt demandé par l'utilisateur.")
 
-    debut_str = first_snap_time.strftime("%d/%m/%Y %H:%M:%S") if first_snap_time else "aucun"
-    fin_str = last_snap_time.strftime("%d/%m/%Y %H:%M:%S") if last_snap_time else "aucun"
-    print(f"Bilan : {snapshots_count} relevé(s) | Début : {debut_str} | Fin : {fin_str}")
+    debut_str = premier_releve.strftime("%d/%m/%Y %H:%M:%S") if premier_releve else "aucun"
+    fin_str = dernier_releve.strftime("%d/%m/%Y %H:%M:%S") if dernier_releve else "aucun"
+    print(f"Bilan : {nb_releves} relevé(s) | Début : {debut_str} | Fin : {fin_str}")
     return 0
