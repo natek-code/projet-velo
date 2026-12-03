@@ -1,5 +1,5 @@
-import requests
 import datetime
+import requests
 
 from .functions import load_config
 
@@ -28,8 +28,7 @@ def get_station_name():
     raise ValueError("Flux 'station_information' introuvable")
 
 
-def handle_alerts(args=None):
-    config = load_config()
+def calcul_alerts(config, args=None):
     if args is None or args.low_bikes is None:
         low_bikes = config["alerts"]["low_bikes"]
     else:
@@ -39,7 +38,6 @@ def handle_alerts(args=None):
     else:
         low_docks = args.low_docks
 
-    maintenant = datetime.datetime.now()
     stations = get_station_status()["data"]["stations"]
 
     hs = []
@@ -75,6 +73,14 @@ def handle_alerts(args=None):
             low_docks_name.append(
                 f"{station_id} {noms.get(station_id, 'Inconnue')} ({places} {mot})"
             )
+
+    return hs_name, low_bike_name, low_docks_name
+
+
+def handle_alerts(args=None):
+    config = load_config()
+    maintenant = datetime.datetime.now()
+    hs_name, low_bike_name, low_docks_name = calcul_alerts(config, args)
 
     print(f"{config['network']['name']} - alertes du {maintenant:%d/%m/%Y} à {maintenant:%H:%M}")
     if not hs_name and not low_bike_name and not low_docks_name:
