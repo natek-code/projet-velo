@@ -7,6 +7,7 @@ from .velo_status import handle_status
 from .velo_alerts import handle_alerts
 from .dashboard import handle_dashboard
 from .velo_collect import handle_collect
+from .velo_history import handle_history
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
