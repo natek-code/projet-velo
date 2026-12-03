@@ -29,14 +29,11 @@ def get_station_name():
 
 
 def calcul_alerts(config, args=None):
-    if args is None or args.low_bikes is None:
-        low_bikes = config["alerts"]["low_bikes"]
-    else:
-        low_bikes = args.low_bikes
-    if args is None or args.low_docks is None:
-        low_docks = config["alerts"]["low_docks"]
-    else:
-        low_docks = args.low_docks
+    low_bikes_arg = getattr(args, "low_bikes", None) if args is not None else None
+    low_docks_arg = getattr(args, "low_docks", None) if args is not None else None
+
+    low_bikes = config["alerts"]["low_bikes"] if low_bikes_arg is None else low_bikes_arg
+    low_docks = config["alerts"]["low_docks"] if low_docks_arg is None else low_docks_arg
 
     stations = get_station_status()["data"]["stations"]
 

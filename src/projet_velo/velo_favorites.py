@@ -27,18 +27,28 @@ def write_favs(favs):
     except FileNotFoundError:
         pass
 
-def handle_favorites(args):
+def calcul_favorites():
     favs = get_favs()
+    res = []
     if len(favs) == 0:
-        print("Liste des favoris vide, vous pouvez en ajouter via velo favorites add 'id_station'")
-        return
-    print(f"{"ID":<{3}} {"Station":<{25}} {"Velos":<{5}} {"Places":<{5}}")
+        return res
+    
     stations_infos = get_stations_info()
     stations_status = get_stations_status()
     for ele in favs:
         info = get_info(ele, stations_infos)
         status = get_status(ele, stations_status)
+        res.append((info, status))
+    return res
+
+def handle_favorites(args):
+    data = calcul_favorites()
+    if len(data) == 0:
+        print("Liste des favoris vide, vous pouvez en ajouter via velo favorites add 'id_station'")
+    print(f"{"ID":<{3}} {"Station":<{25}} {"Velos":<{5}} {"Places":<{5}}")
+    for info, status in data:
         print(f"{info["station_id"]:<{3}} {info["name"]:<{25}} {status["num_bikes_available"]:<{5}} {status["num_docks_available"]:<{5}}")
+        
         
 
 def handle_favorites_add(args):
