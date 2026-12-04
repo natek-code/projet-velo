@@ -17,6 +17,17 @@ from .velo_logging import NIVEAUX, configurer_logs
 
 logger = logging.getLogger(__name__)
 
+def entier_positif(texte: str) -> int:
+    """Type argparse : entier strictement positif (pour --top)."""
+    try:
+        valeur = int(texte)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"nombre entier attendu : {texte}")
+    if valeur <= 0:
+        raise argparse.ArgumentTypeError(f"doit être supérieur à 0 : {texte}")
+    return valeur
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="velo",
@@ -82,17 +93,22 @@ def build_parser() -> argparse.ArgumentParser:
     history_p.add_argument("--from", dest="date_from", type=str, default=None, help="Date de début (AAAA-MM-JJ)")
     history_p.add_argument("--to", dest="date_to", type=str, default=None, help="Date de fin (AAAA-MM-JJ)")
 
-    # velo query-metric METRIQUE [METRIQUE ...] [sélection] [--by GROUPE] [--top N]
-    query_p = subparsers.add_parser("query-metric", help="Analyser l'historique collecté")
+    # velo query --metric METRIQUE [METRIQUE ...] [sélection] [--by GROUPE] [--top N]
+    query_p = subparsers.add_parser("query", help="Analyser l'historique collecté")
     query_p.add_argument(
-        "metrics",
+        "--metric",
+        dest="metrics",
         nargs="+",
+        default=["avg_bikes", "avg_docks", "empty_rate", "full_rate"],
+        metavar="METRIQUE",
         choices=["avg_bikes", "avg_docks", "empty_rate", "full_rate"],
-        help="Une ou plusieurs métriques à calculer",
+        help="Une ou plusieurs métriques : avg_bikes, avg_docks, empty_rate, full_rate (défaut : toutes)",
     )
-    query_p.add_argument("--date", type=str, default=None, help="Jour précis (AAAA-MM-JJ)")
-    query_p.add_argument("--from", dest="date_from", type=str, default=None, help="Début de plage")
-    query_p.add_argument("--to", dest="date_to", type=str, default=None, help="Fin de plage")
+    query_p.add_argument("--date", type=str, default=None, help="Un jour (AAAA-MM-JJ)")
+    query_p.add_argument("--from", dest="date_from", type=str, default=None,
+                         help='Début de plage ("AAAA-MM-JJ" ou "AAAA-MM-JJ HH:MM")')
+    query_p.add_argument("--to", dest="date_to", type=str, default=None,
+                         help='Fin de plage ("AAAA-MM-JJ" ou "AAAA-MM-JJ HH:MM")')
     query_p.add_argument("--period", nargs="+", type=int, default=None, help="Numéro(s) de période")
     query_p.add_argument("--days", type=str, default=None, help="weekdays, weekend ou liste de jours")
     query_p.add_argument("--hours", type=str, default=None, help="Plage horaire (ex. : 7-9)")
@@ -103,7 +119,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Regroupement des résultats",
     )
-    query_p.add_argument("--top", type=int, default=None, help="Limiter aux N premiers résultats")
+    query_p.add_argument("--top", type=entier_positif, default=None, help="N'afficher que les N premiers résultats")
 
     return parser
 
@@ -174,7 +190,7 @@ def executer(args: argparse.Namespace) -> int:
             return handle_collect(args)
         case "history":
             return handle_history(args)
-        case "query-metric":
+        case "query":
             return handle_query_metric(args)
         case _:
             return 1
