@@ -116,7 +116,7 @@ def libelle_groupe(cle, by: str | None, noms_stations: dict) -> str:
     if by is None:
         return "Ensemble"
     if by == "station":
-        return noms_stations.get(cle, {}).get("name", cle)
+        return f"{cle} {noms_stations.get(cle, {}).get('name', 'Inconnue')}"
     if by == "hour":
         return f"{cle:02d} h"
     if by == "weekday":
