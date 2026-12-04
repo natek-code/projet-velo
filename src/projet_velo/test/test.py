@@ -145,7 +145,7 @@ def test_calcul_statut(statuts_stations):
     assert resultat["places"] == 36
 
 
-def test_station_recherche(infos_stations, capsys):
+def test_station_recherche(infos_stations, capsys, caplog):
     with patch(
         "projet_velo.velo_station.get_stations_info",
         return_value=infos_stations,
@@ -160,12 +160,13 @@ def test_station_recherche(infos_stations, capsys):
         assert code_aucun == 0
         assert "Aucune station trouvée." in capsys.readouterr().out
 
+        caplog.clear()
         code_erreur = velo_station.handle_station_search(Namespace(texte="[invalide"))
         assert code_erreur == 1
-        assert "Regex invalide" in capsys.readouterr().out
+        assert "expression régulière invalide" in caplog.text
 
 
-def test_favoris_ajout_et_suppression(tmp_path, monkeypatch, infos_stations, capsys):
+def test_favoris_ajout_et_suppression(tmp_path, monkeypatch, infos_stations, caplog):
     fichier_favoris = tmp_path / "favorites.json"
     monkeypatch.setattr(velo_favorites, "fav_file", fichier_favoris)
 
@@ -184,8 +185,9 @@ def test_favoris_ajout_et_suppression(tmp_path, monkeypatch, infos_stations, cap
 
         liste_pleine = [str(i) for i in range(velo_favorites.MAX_FAVORITES)]
         velo_favorites.write_favs(liste_pleine)
+        caplog.clear()
         velo_favorites.handle_favorites_add(Namespace(station_id="42"))
-        assert "Liste des favoris pleine" in capsys.readouterr().out
+        assert "liste des favoris pleine" in caplog.text
 
 
 def test_calcul_alertes(config_test, infos_stations, statuts_stations):
