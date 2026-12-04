@@ -2,6 +2,9 @@ from pathlib import Path
 import yaml 
 import requests 
 import os, json
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def handle_init(args):
@@ -33,6 +36,7 @@ def handle_init(args):
         
         with open(config_file, "w") as f:
             yaml.dump(config_dict, f)
+        logger.debug("config.yaml écrit : %s", config_file)
         try: 
             data = requests.get(url)
             vlille = data_file/"vlille"
@@ -43,6 +47,7 @@ def handle_init(args):
                 url_files = files["url"]
                 name_files = files["name"]
                 data_files = requests.get(url_files).json()
+                logger.debug("%s téléchargé.", name_files)
                 match name_files: 
                     case "vehicle_types": 
                         with open(vlille/"vehicle_types.json", "w") as f:
@@ -58,13 +63,13 @@ def handle_init(args):
             print(f"Configuration créée : {str(Path.home())}/.config/velo/config.yaml")
             print(f"Dossier de données créé : {str(Path.home())}/.local/share/velo/")
             print(f"Connexion à V’Lille : OK  {nb_station} station")
-        except ConnectionError: 
-            print("Erreur de connexion avec V'lille")
+        except requests.RequestException as e: 
+            logger.warning("connexion avec V'Lille impossible : %s", e)
             print(f"Configuration créée : {str(Path.home())}/.config/velo/config.yaml")
             print(f"Dossier de données créé : {str(Path.home())}/.local/share/velo/")
             
     else: 
-        print("Config déja existante")
+        logger.warning("configuration déjà existante (utilisez --force pour l'écraser).")
     
            
 

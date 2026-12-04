@@ -1,9 +1,12 @@
 import csv
+import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, date
 from pathlib import Path
 
 from .functions import load_config
+
+logger = logging.getLogger(__name__)
 
 INTERVALLE_PAR_DEFAUT = 120
 FACTEUR_ECART = 3
@@ -36,13 +39,16 @@ def lire_releves(dossier_historique: Path, date_debut: date | None, date_fin: da
         with open(fichier_csv, encoding="utf-8", newline="") as f:
             lecteur = csv.reader(f)
             next(lecteur, None)
+            nb_invalides = 0
             for ligne in lecteur:
                 if not ligne:
                     continue
                 try:
                     releves.add(datetime.fromisoformat(ligne[0]))
                 except ValueError:
-                    continue
+                    nb_invalides += 1
+            if nb_invalides:
+                logger.warning("%s : %d ligne(s) invalide(s) ignorée(s).", fichier_csv.name, nb_invalides)
     return sorted(releves)
 
 
@@ -76,10 +82,10 @@ def handle_history(args) -> int:
         date_debut = lire_date(args.date_from) if args.date_from else None
         date_fin = lire_date(args.date_to) if args.date_to else None
     except ValueError:
-        print("Erreur : format de date invalide. Attendu : AAAA-MM-JJ.")
+        logger.error("format de date invalide. Attendu : AAAA-MM-JJ.")
         return 1
     if date_debut and date_fin and date_debut > date_fin:
-        print("Erreur : --from doit être antérieur ou égal à --to.")
+        logger.error("--from doit être antérieur ou égal à --to.")
         return 1
 
     if not dossier_historique.is_dir() or not any(dossier_historique.glob("*.csv")):
@@ -94,6 +100,8 @@ def handle_history(args) -> int:
         return 0
 
     periodes = calculer_periodes(releves, timedelta(seconds=intervalle * FACTEUR_ECART))
+    logger.debug("%d relevé(s) lus, %d période(s), seuil de coupure %d s",
+                 len(releves), len(periodes), intervalle * FACTEUR_ECART)
 
     if date_debut or date_fin:
         debut_plage = datetime.combine(date_debut, datetime.min.time()).astimezone() if date_debut else None

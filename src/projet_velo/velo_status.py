@@ -1,6 +1,9 @@
 import requests
 import datetime
+import logging
 from .functions import *
+
+logger = logging.getLogger(__name__)
 
 
 def calcul_status():
@@ -13,12 +16,15 @@ def calcul_status():
     marche = sum(1 for s in stations if s["is_installed"])
     velos = sum(s["num_bikes_available"] for s in stations)
     places = sum(s["num_docks_available"] for s in stations)
+    logger.debug("Statut : %d stations, %d en service, %d vides, %d pleines, %d vélos, %d places",
+                 nombre, marche, vide, plein, velos, places)
 
     return {"maintenant": maintenant, "stations": stations, "nombre": nombre, "vide": vide,
             "plein":plein, "marche": marche, "velos": velos, "places": places}
    
 
 def handle_status(args : list | None):
+    verifier_fraicheur()
     resultat = calcul_status()
     print(f"V'Lille - données du {resultat["maintenant"]:%d/%m/%Y} à {resultat["maintenant"]:%H:%M:%S}\n")
     print(f"Stations en service {resultat["marche"]} / {resultat["nombre"]} hors service {resultat["nombre"]-resultat["marche"]}")

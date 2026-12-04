@@ -1,4 +1,5 @@
 import csv
+import logging
 import re
 from bisect import bisect_right
 from datetime import datetime, timedelta
@@ -6,6 +7,8 @@ from pathlib import Path
 
 from .functions import load_config, get_stations_info
 from .velo_history import lire_date, calculer_periodes, INTERVALLE_PAR_DEFAUT, FACTEUR_ECART
+
+logger = logging.getLogger(__name__)
 
 JOURS = {
     "lun": 0, "mon": 0,
@@ -89,16 +92,23 @@ def lire_lignes(dossier_historique: Path) -> list[tuple]:
         with open(fichier_csv, encoding="utf-8", newline="") as f:
             lecteur = csv.reader(f)
             next(lecteur, None)
+            nb_invalides = 0
             for ligne in lecteur:
+                if not ligne:
+                    continue
                 if len(ligne) < 8:
+                    nb_invalides += 1
                     continue
                 try:
                     releve = datetime.fromisoformat(ligne[0])
                     velos, places = int(ligne[2]), int(ligne[3])
                 except ValueError:
+                    nb_invalides += 1
                     continue
                 en_service = ligne[4] == "true" and ligne[5] == "true" and ligne[6] == "true"
                 lignes.append((releve, ligne[1], velos, places, en_service))
+            if nb_invalides:
+                logger.warning("%s : %d ligne(s) invalide(s) ignorée(s).", fichier_csv.name, nb_invalides)
     return lignes
 
 
@@ -154,18 +164,19 @@ def handle_query_metric(args) -> int:
     try:
         debut, fin, jours, heures = lire_selection(args)
     except ValueError as e:
-        print(f"Erreur : {e}")
+        logger.error("%s", e)
         return 1
 
     if not dossier_historique.is_dir() or not any(dossier_historique.glob("*.csv")):
-        print("Erreur : aucun historique enregistré. Lancez `velo collect` pour en créer un.")
+        logger.error("aucun historique enregistré. Lancez `velo collect` pour en créer un.")
         return 1
     lignes = lire_lignes(dossier_historique)
     if not lignes:
-        print("Erreur : aucun historique enregistré. Lancez `velo collect` pour en créer un.")
+        logger.error("aucun historique enregistré. Lancez `velo collect` pour en créer un.")
         return 1
 
     periodes = calculer_periodes(sorted({ligne[0] for ligne in lignes}), ecart)
+    logger.debug("%d ligne(s) lues, %d période(s)", len(lignes), len(periodes))
     debuts_periodes = [p.debut for p in periodes]
 
     def numero_periode(releve: datetime) -> int:
@@ -189,8 +200,9 @@ def handle_query_metric(args) -> int:
             continue  # stations hors service exclues, comme dans velo alerts
         selection.append((releve, station_id, velos, places))
 
+    logger.debug("%d ligne(s) retenue(s) par la sélection.", len(selection))
     if not selection:
-        print("Erreur : aucune donnée pour cette sélection.")
+        logger.error("aucune donnée pour cette sélection.")
         print("Périodes disponibles :")
         for p in periodes:
             print(f"  {p.numero} : {p.debut:%d/%m/%Y %H:%M} au {p.fin:%d/%m/%Y %H:%M} ({p.nombre} relevés)")
@@ -201,7 +213,7 @@ def handle_query_metric(args) -> int:
     interruptions = any(b - a >= ecart for a, b in zip(releves, releves[1:]))
     print(f"Données : périodes {', '.join(str(n) for n in numeros)} - {len(releves)} relevés")
     if interruptions:
-        print("Avertissement : la sélection comporte des interruptions.")
+        logger.warning("la sélection comporte des interruptions.")
 
     noms_stations = get_stations_info() if args.by == "station" else {}
     groupes: dict = {}

@@ -1,6 +1,9 @@
 from pathlib import Path 
 import requests 
 import json
+import logging
+
+logger = logging.getLogger(__name__)
 
 config_file = Path.home()/".config"/"velo"/"config.yaml"
 data_file = Path.home()/".local"/"share"/"velo"
@@ -17,6 +20,7 @@ def handle_refresh(args):
             url_files = files["url"]
             name_files = files["name"]
             data_files = requests.get(url_files).json()
+            logger.debug("%s téléchargé.", name_files)
             match name_files: 
                 case "vehicle_types": 
                     with open(vlille/"vehicle_types.json", "w") as f:
@@ -31,6 +35,7 @@ def handle_refresh(args):
 
         print("Données mises à jour")
         print(f"Connexion à V’Lille : OK  {nb_station} station")
-    except ConnectionError: 
-        print("Erreur de connexion avec V'lille")
+    except requests.RequestException as e: 
+        logger.error("connexion avec V'Lille impossible : %s", e, exc_info=True)
+        return 1
     

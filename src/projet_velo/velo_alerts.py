@@ -1,10 +1,14 @@
 import datetime
+import logging
 import requests
 
 from .functions import load_config
 
+logger = logging.getLogger(__name__)
+
 
 def info(url):
+    logger.debug("Téléchargement de %s", url)
     reponse = requests.get(url, timeout=10)
     reponse.raise_for_status()
     return reponse.json()
@@ -34,6 +38,7 @@ def calcul_alerts(config, args=None):
 
     low_bikes = config["alerts"]["low_bikes"] if low_bikes_arg is None else low_bikes_arg
     low_docks = config["alerts"]["low_docks"] if low_docks_arg is None else low_docks_arg
+    logger.debug("Seuils d'alerte : low_bikes=%s, low_docks=%s", low_bikes, low_docks)
 
     stations = get_station_status()["data"]["stations"]
 
@@ -71,6 +76,8 @@ def calcul_alerts(config, args=None):
                 f"{station_id} {noms.get(station_id, 'Inconnue')} ({places} {mot})"
             )
 
+    logger.debug("Alertes : %d hors service, %d vides, %d pleines",
+                 len(hs_name), len(low_bike_name), len(low_docks_name))
     return hs_name, low_bike_name, low_docks_name
 
 

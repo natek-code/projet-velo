@@ -1,4 +1,8 @@
 import argparse
+import logging
+
+import requests
+
 from .velo_init import handle_init
 from .velo_refresh import handle_refresh
 from .velo_station import handle_station_list, handle_station_search
@@ -9,11 +13,19 @@ from .dashboard import handle_dashboard
 from .velo_collect import handle_collect
 from .velo_history import handle_history
 from .velo_query import handle_query_metric
+from .velo_logging import NIVEAUX, configurer_logs
+
+logger = logging.getLogger(__name__)
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="velo",
         description="Outil en ligne de commande pour consulter et analyser les réseaux GBFS (défaut : V'Lille).",
+    )
+
+    parser.add_argument(
+        "--log-level", choices=NIVEAUX, type=str.upper, default=None,
+        help="Niveau des messages (remplace logging.level de config.yaml)",
     )
 
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -100,6 +112,35 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    try:
+        # velo init doit rester utilisable pour réparer une configuration invalide
+        configurer_logs(args.log_level or ("INFO" if args.command == "init" else None))
+    except ValueError as e:
+        print(f"Erreur : {e}")
+        return 1
+
+    logger.debug("Commande : %s", vars(args))
+    try:
+        return executer(args)
+    except KeyboardInterrupt:
+        logger.info("Interrompu par l'utilisateur.")
+        return 130
+    except requests.RequestException as e:
+        logger.error("réseau indisponible : %s", e, exc_info=True)
+        return 1
+    except KeyError as e:
+        logger.error("données reçues invalides, champ manquant : %s", e, exc_info=True)
+        return 1
+    except ValueError as e:
+        logger.error("%s", e, exc_info=True)
+        return 1
+    except Exception as e:
+        # la console reste lisible, la trace complète va dans velo.log
+        logger.critical("erreur inattendue (%s : %s). Détails dans velo.log.", type(e).__name__, e, exc_info=True)
+        return 1
+
+
+def executer(args: argparse.Namespace) -> int:
     match args.command:
         case "init":
             return handle_init(args)

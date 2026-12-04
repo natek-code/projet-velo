@@ -1,6 +1,9 @@
 from .functions import *
 from pathlib import Path
 import os, json
+import logging
+
+logger = logging.getLogger(__name__)
 
 MAX_FAVORITES = 10
 
@@ -15,8 +18,10 @@ def get_favs():
         with open(fav_file, "r", encoding="utf-8") as f:
             favorites = json.load(f)
             return favorites["favorites"]
-    except (FileNotFoundError, json.JSONDecodeError):
-        pass
+    except FileNotFoundError:
+        logger.debug("Pas encore de fichier de favoris : %s", fav_file)
+    except json.JSONDecodeError as e:
+        logger.warning("fichier des favoris illisible, liste vide utilisée : %s", e)
 
     return []
 
@@ -24,8 +29,8 @@ def write_favs(favs):
     try:
         with open(fav_file, "w", encoding="utf-8") as f:
             json.dump({"favorites" : favs}, f)
-    except FileNotFoundError:
-        pass
+    except OSError as e:
+        logger.error("impossible d'enregistrer les favoris : %s", e)
 
 def calcul_favorites():
     favs = get_favs()
@@ -54,18 +59,26 @@ def handle_favorites(args):
 def handle_favorites_add(args):
     favs = get_favs()
     stations = get_stations_info()
-    if args.station_id not in list(stations.keys()):
-        print("L'id de la station n'existe pas !")
-    if len(favs) >= MAX_FAVORITES :
-        print("Liste des favoris pleine, vous pouvez en retirer via velo favorites remove 'id_station'")
-    if args.station_id not in favs:
-        favs.append(args.station_id)
+    if args.station_id not in stations:
+        logger.error("l'id de la station n'existe pas : %s", args.station_id)
+        return 1
+    if args.station_id in favs:
+        logger.error("la station %s est déjà dans vos favoris.", args.station_id)
+        return 1
+    if len(favs) >= MAX_FAVORITES:
+        logger.error("liste des favoris pleine, vous pouvez en retirer via velo favorites remove 'id_station'")
+        return 1
+    favs.append(args.station_id)
     write_favs(favs)
+    logger.info("Station %s ajoutée aux favoris (%d/%d).", args.station_id, len(favs), MAX_FAVORITES)
+    return 0
 
 def handle_favorites_remove(args):
     favs = get_favs()
-    if args.station_id in favs:
-        favs.pop(favs.index(args.station_id))
-    else:
-        print("L'id de cette station n'est pas dans la liste de vos favoris")
+    if args.station_id not in favs:
+        logger.error("l'id de cette station n'est pas dans la liste de vos favoris : %s", args.station_id)
+        return 1
+    favs.remove(args.station_id)
     write_favs(favs)
+    logger.info("Station %s retirée des favoris.", args.station_id)
+    return 0

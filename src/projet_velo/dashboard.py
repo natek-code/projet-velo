@@ -1,4 +1,7 @@
+import logging
 import time
+
+import requests
 from rich.panel import Panel
 from rich.align import Align
 from rich.layout import Layout
@@ -8,6 +11,8 @@ from .velo_status import calcul_status
 from .functions import load_config
 from .velo_favorites import calcul_favorites
 from .velo_alerts import calcul_alerts
+
+logger = logging.getLogger(__name__)
 
 
 def format_header(network_name, resultat, remaining):
@@ -80,6 +85,9 @@ def handle_dashboard(args=None):
 
     raw_refresh = config_refresh if arg_refresh is None else arg_refresh
     refresh_seconds = max(60, int(raw_refresh))
+    if int(raw_refresh) < 60:
+        logger.warning("rafraîchissement de %s s trop court : 60 s utilisées.", raw_refresh)
+    logger.info("Tableau de bord lancé, actualisation toutes les %d s (Ctrl+C pour quitter).", refresh_seconds)
 
     try:
         layout, network_name, resultat = build_layout(config, args, remaining=refresh_seconds)
@@ -90,10 +98,14 @@ def handle_dashboard(args=None):
                     live.update(layout)
                     time.sleep(1)
 
-                layout, network_name, resultat = build_layout(config, args, remaining=refresh_seconds)
+                try:
+                    layout, network_name, resultat = build_layout(config, args, remaining=refresh_seconds)
+                    logger.debug("Tableau de bord actualisé.")
+                except (requests.RequestException, KeyError, ValueError) as e:
+                    logger.error("actualisation impossible, dernières données conservées : %s", e)
                 live.update(layout)
     except KeyboardInterrupt:
-        pass
+        logger.info("Tableau de bord fermé.")
 
 
 if __name__ == "__main__":

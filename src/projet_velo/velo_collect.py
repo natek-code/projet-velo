@@ -1,4 +1,5 @@
 import csv
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 import re
@@ -6,6 +7,8 @@ import time
 import requests
 
 from .functions import fetch_station_status, load_config
+
+logger = logging.getLogger(__name__)
 
 COLONNES_CSV = [
     "timestamp",
@@ -87,14 +90,14 @@ def handle_collect(args):
         else config.get("collect", {}).get("interval_seconds", 120)
     )
     if intervalle < 60:
-        print(f"Erreur : l'intervalle minimum est de 60 secondes (reçu : {intervalle}).")
+        logger.error("l'intervalle minimum est de 60 secondes (reçu : %s).", intervalle)
         return 1
 
     debut = datetime.now().astimezone()
     try:
         fin = calculer_fin(args, debut)
     except ValueError as e:
-        print(f"Erreur : {e}")
+        logger.error("%s", e)
         return 1
 
     url_gbfs = config["network"]["gbfs_url"]
@@ -105,7 +108,7 @@ def handle_collect(args):
     premier_releve = None
     dernier_releve = None
 
-    print("Démarrage de la collecte (Ctrl+C pour arrêter)...")
+    logger.info("Démarrage de la collecte, intervalle %s s (Ctrl+C pour arrêter)...", intervalle)
 
     try:
         while True:
@@ -115,9 +118,10 @@ def handle_collect(args):
 
             try:
                 maj_api, stations = fetch_station_status(url_gbfs)
+                logger.debug("last_updated reçu : %s", maj_api)
 
                 if maj_api == derniere_maj:
-                    print(f"[{maintenant.strftime('%H:%M:%S')}] Relevé ignoré (données inchangées).")
+                    logger.info("Relevé ignoré (données inchangées).")
                 else:
                     sauvegarder_releve(dossier_historique, maintenant, stations)
                     derniere_maj = maj_api
@@ -125,14 +129,10 @@ def handle_collect(args):
                     if premier_releve is None:
                         premier_releve = maintenant
                     dernier_releve = maintenant
-                    print(
-                        f"[{maintenant.strftime('%H:%M:%S')}] Relevé #{nb_releves} enregistré ({len(stations)} stations)."
-                    )
+                    logger.info("Relevé #%d enregistré (%d stations).", nb_releves, len(stations))
 
             except (requests.RequestException, KeyError, ValueError, RuntimeError, OSError) as e:
-                print(
-                    f"[{maintenant.strftime('%H:%M:%S')}] Erreur lors de la collecte : {e} (nouvel essai au prochain cycle)"
-                )
+                logger.error("collecte impossible : %s (nouvel essai au prochain cycle)", e, exc_info=True)
 
             if args.once:
                 break
@@ -144,12 +144,14 @@ def handle_collect(args):
                     break
                 pause = min(pause, temps_restant)
 
+            logger.debug("Prochain relevé dans %.0f s.", pause)
             time.sleep(pause)
 
     except KeyboardInterrupt:
-        print("\nArrêt demandé par l'utilisateur.")
+        logger.info("Arrêt demandé par l'utilisateur.")
 
     debut_str = premier_releve.strftime("%d/%m/%Y %H:%M:%S") if premier_releve else "aucun"
     fin_str = dernier_releve.strftime("%d/%m/%Y %H:%M:%S") if dernier_releve else "aucun"
     print(f"Bilan : {nb_releves} relevé(s) | Début : {debut_str} | Fin : {fin_str}")
+    logger.debug("Bilan : %d relevé(s), début %s, fin %s", nb_releves, debut_str, fin_str)
     return 0
