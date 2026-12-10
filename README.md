@@ -1,4 +1,4 @@
-# projet-velo — l'outil `velo`
+# projet-velo - l'outil `velo`
 
 `velo` est un outil en ligne de commande qui consulte et analyse un réseau de vélos en libre-service publié au format **GBFS** (par défaut **V'Lille**, réseau Ilévia de Lille).
 

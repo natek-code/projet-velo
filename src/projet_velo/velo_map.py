@@ -2,9 +2,9 @@ import argparse
 import logging
 import webbrowser
 from pathlib import Path
-import xyzservices.providers as xyz
 
 import folium
+import xyzservices.providers as xyz
 
 from .functions import config, get_stations_info, get_stations_status, verifier_fraicheur
 
@@ -27,6 +27,7 @@ def _couleur_station(bikes: int, capacity: int, is_renting: bool, is_installed: 
 
 def handle_map(args: argparse.Namespace) -> int:
     """Génère une carte HTML des stations, affiche son lien et l'ouvre si demandé."""
+    logger.debug("Démarrage de la génération de la carte des stations.")
     verifier_fraicheur()
 
     infos = get_stations_info()
@@ -42,6 +43,7 @@ def handle_map(args: argparse.Namespace) -> int:
     points: list[tuple[str, str, float, float, int, int, int, str]] = []
     for station_id, st_info in infos.items():
         if "lat" not in st_info or "lon" not in st_info:
+            logger.debug("Station %s ignorée : coordonnées manquantes.", station_id)
             continue
 
         lat = float(st_info["lat"])
@@ -56,7 +58,7 @@ def handle_map(args: argparse.Namespace) -> int:
         is_renting = bool(st_status.get("is_renting", 1))
 
         if capacite <= 0 and (bikes + docks) > 0:
-            capacite = bikes + docks    
+            capacite = bikes + docks
 
         couleur = _couleur_station(bikes, capacite, is_renting, is_installed)
         points.append((station_id, nom, lat, lon, bikes, docks, capacite, couleur))
@@ -67,6 +69,7 @@ def handle_map(args: argparse.Namespace) -> int:
 
     centre_lat = sum(p[2] for p in points) / len(points)
     centre_lon = sum(p[3] for p in points) / len(points)
+    logger.debug("Centre de la carte calculé : (%f, %f) sur %d stations.", centre_lat, centre_lon, len(points))
 
     carte = folium.Map(location=[centre_lat, centre_lon], zoom_start=13, tiles=xyz.Esri.WorldGrayCanvas)
 
@@ -93,13 +96,21 @@ def handle_map(args: argparse.Namespace) -> int:
     dossier_sortie.mkdir(parents=True, exist_ok=True)
     fichier_carte = (dossier_sortie / "carte_stations.html").resolve()
 
+    existant = fichier_carte.exists()
     carte.save(str(fichier_carte))
+    if existant:
+        logger.info("Carte mise à jour : %s (%d stations)", fichier_carte, len(points))
+    else:
+        logger.info("Carte créée : %s (%d stations)", fichier_carte, len(points))
 
     uri = fichier_carte.as_uri()
     print(f"Carte générée : {fichier_carte}")
     print(f"Lien : {uri}")
 
     if getattr(args, "open_browser", True):
+        logger.info("Ouverture de la carte dans le navigateur : %s", uri)
         webbrowser.open(uri)
+    else:
+        logger.info("Ouverture dans le navigateur désactivée (--no-open).")
 
     return 0
