@@ -11,6 +11,8 @@ import yaml
 
 logger = logging.getLogger(__name__)
 
+CHEMIN_CONFIG = Path.home() / ".config" / "velo" / "config.yaml"
+
 
 def load_config():
     """Charge ~/.config/velo/config.yaml.
@@ -21,7 +23,7 @@ def load_config():
     Raises:
         SystemExit: Si le fichier est absent ou illisible.
     """
-    chemin = Path.home() / ".config" / "velo" / "config.yaml"
+    chemin = CHEMIN_CONFIG
     try:
         with open(chemin, encoding="utf-8") as f:
             return yaml.safe_load(f)
@@ -31,11 +33,6 @@ def load_config():
     except yaml.YAMLError as e:
         logger.critical("config.yaml illisible : %s", e)
         sys.exit(1)
-
-
-config = load_config()
-status_url = config["network"]["gbfs_url"]
-stations_file = Path(config["data"]["folder"]) / "vlille" / "station_information.json"
 
 
 def fetch_station_status(gbfs_url=None):
@@ -78,6 +75,9 @@ def get_stations_info():
     Returns:
         Dictionnaire {station_id: informations}, vide si le fichier est absent ou invalide.
     """
+    stations_file = (
+        Path(load_config()["data"]["folder"]) / "vlille" / "station_information.json"
+    )
     stations = {}
     try:
         with open(stations_file, "r", encoding="utf-8") as f:
@@ -91,6 +91,7 @@ def get_stations_info():
 
 def verifier_fraicheur():
     """Avertit si les fichiers qui changent rarement sont absents ou trop anciens."""
+    config = load_config()
     max_jours = config.get("refresh", {}).get("max_age_days", 7)
     dossier = Path(config["data"]["folder"]) / "vlille"
     for nom in (

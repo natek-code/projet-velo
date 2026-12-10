@@ -4,7 +4,7 @@ import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from .functions import load_config
+from .functions import CHEMIN_CONFIG, load_config
 
 DOSSIER_PAR_DEFAUT = Path.home() / ".local" / "share" / "velo"
 NOM_FICHIER_LOG = "velo.log"
@@ -33,7 +33,8 @@ def configurer_logs(niveau_option: str | None = None) -> None:
     Priorité du niveau : option --log-level, puis config.yaml, puis INFO.
     Lève ValueError si le niveau demandé n'existe pas.
     """
-    config = load_config() or {}
+    # sans config.yaml (avant velo init), on garde les valeurs par défaut
+    config = (load_config() if CHEMIN_CONFIG.is_file() else None) or {}
     niveau = niveau_option or (config.get("logging") or {}).get(
         "level", NIVEAU_PAR_DEFAUT
     )

@@ -9,9 +9,9 @@ import folium
 import xyzservices.providers as xyz
 
 from .functions import (
-    config,
     get_stations_info,
     get_stations_status,
+    load_config,
     verifier_fraicheur,
 )
 
@@ -111,7 +111,11 @@ def handle_map(args: argparse.Namespace) -> int:
         ).add_to(carte)
 
     dossier_sortie = (
-        Path(config.get("data", {}).get("folder", Path.home() / ".local/share/velo"))
+        Path(
+            load_config()
+            .get("data", {})
+            .get("folder", Path.home() / ".local/share/velo")
+        )
         / "vlille"
     )
     dossier_sortie.mkdir(parents=True, exist_ok=True)

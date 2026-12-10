@@ -180,7 +180,7 @@ def test_station_recherche(infos_stations, capsys, caplog):
 def test_favoris_ajout_et_suppression(tmp_path, monkeypatch, infos_stations, caplog):
     """Ajout puis retrait d'un favori, avec les cas d'erreur."""
     fichier_favoris = tmp_path / "favorites.json"
-    monkeypatch.setattr(velo_favorites, "fav_file", fichier_favoris)
+    monkeypatch.setattr(velo_favorites, "fichier_favoris", lambda: fichier_favoris)
 
     with patch(
         "projet_velo.velo_favorites.get_stations_info",

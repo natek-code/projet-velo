@@ -10,14 +10,15 @@ logger = logging.getLogger(__name__)
 
 MAX_FAVORITES = 10
 
-config_file = load_config()
-data_path = Path(config_file["data"]["folder"]) / "vlille"
-fav_file = data_path / "favorites.json"
-stations_file = data_path / "station_information.json"
+
+def fichier_favoris():
+    """Retourne le chemin de favorites.json dans le dossier de données."""
+    return Path(load_config()["data"]["folder"]) / "vlille" / "favorites.json"
 
 
 def get_favs():
     """Lit la liste des identifiants favoris (liste vide si absente ou illisible)."""
+    fav_file = fichier_favoris()
     favorites = {}
     try:
         with open(fav_file, "r", encoding="utf-8") as f:
@@ -33,6 +34,7 @@ def get_favs():
 
 def write_favs(favs):
     """Enregistre la liste des identifiants favoris dans favorites.json."""
+    fav_file = fichier_favoris()
     try:
         with open(fav_file, "w", encoding="utf-8") as f:
             json.dump({"favorites": favs}, f)

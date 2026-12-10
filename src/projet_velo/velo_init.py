@@ -32,7 +32,7 @@ def handle_init(args):
                 "name": "V'Lille",
                 "gbfs_url": "https://media.ilevia.fr/opendata/gbfs.json",
             },
-            "data": {"folder": Path.home() / ".local" / "share" / "velo"},
+            "data": {"folder": str(data_file)},
             "refresh": {"max_age_days": 7},  # au - del à : avertissement
             "collect": {"interval_seconds": 120},  # minimum 60
             "alerts": {
