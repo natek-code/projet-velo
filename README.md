@@ -33,6 +33,7 @@ Il permet de voir l'état du réseau en temps réel, de chercher des stations, d
 | Collecte | `velo collect` | Enregistre l'état de toutes les stations à intervalle régulier dans des fichiers CSV (un par jour) |
 | Historique | `velo history` | Affiche les périodes de collecte enregistrées |
 | Analyse | `velo query` | Calcule des statistiques sur l'historique (moyennes, taux de stations vides ou pleines) avec filtres et regroupements |
+| Carte | `velo map` | Génère une carte HTML interactive des stations (bibliothèque `folium`), colorées selon leur remplissage |
 | Journalisation | `--log-level` | Messages courts dans la console, détails complets dans le fichier `velo.log` |
 
 Points notables :
@@ -67,7 +68,7 @@ cd projet-velo
 uv sync
 ```
 
-`uv sync` crée l'environnement virtuel `.venv` et installe les dépendances (`requests`, `pyyaml`, `rich`, `console`). La commande `velo` est alors disponible via `uv run velo`.
+`uv sync` crée l'environnement virtuel `.venv` et installe les dépendances (`requests`, `pyyaml`, `rich`, `console`, `folium`). La commande `velo` est alors disponible via `uv run velo`.
 
 ### Première configuration
 
@@ -210,6 +211,27 @@ uv run velo query --metric avg_bikes --days weekdays --hours 7-9 --by hour
 uv run velo query --station 25 --by weekday
 ```
 
+### `velo map [--open | --no-open]`
+
+Génère la carte `~/.local/share/velo/vlille/carte_stations.html` à partir de la liste des stations et de leur état en temps réel, puis l'ouvre dans le navigateur. Un clic sur une station affiche ses vélos disponibles, ses places libres et sa capacité.
+
+| Couleur | Signification |
+|---|---|
+| Vert | Vélos disponibles |
+| Orange | Presque vide (moins de 25 % de vélos) |
+| Rouge | Vide |
+| Gris | Hors service |
+| Gris clair | Capacité inconnue |
+
+| Option | Effet |
+|---|---|
+| `--open` | Ouvre la carte dans le navigateur (défaut) |
+| `--no-open` | Génère la carte sans l'ouvrir |
+
+```powershell
+uv run velo map --no-open
+```
+
 ---
 
 ## Configuration
@@ -247,6 +269,7 @@ Fichiers créés dans le dossier de données :
     ├── system_information.json
     ├── vehicle_types.json
     ├── favorites.json
+    ├── carte_stations.html       # créé par velo map
     └── history/
         └── 2026-12-10.csv        # un fichier par jour de collecte
 ```
@@ -255,7 +278,38 @@ Fichiers créés dans le dossier de données :
 
 ## Tests
 
-La commande pour lancer les tests est : pytest
+Les tests unitaires utilisent **pytest** et se trouvent dans `src/projet_velo/test/test_.py`. Ils n'ont pas besoin de connexion internet : les appels à l'API sont simulés.
+
+```powershell
+uv run pytest
+```
+
+Ils vérifient notamment :
+
+- la récupération de l'état des stations depuis l'API GBFS ;
+- les calculs de `velo status` et `velo alerts` ;
+- la recherche de stations et la gestion des favoris ;
+- la collecte (`--duration`, `--until`, écriture du CSV) et le découpage en périodes ;
+- les filtres et métriques de `velo query`.
+
+Résultat attendu :
+
+```
+................                                                         [100%]
+16 passed in 0.43s
+```
+
+Le style du code se vérifie avec **ruff** (règles définies dans `pyproject.toml`) :
+
+```powershell
+uvx ruff check src
+```
+
+```powershell
+uvx ruff format --check src
+```
+
+---
 
 ## Résultats attendus
 
@@ -369,6 +423,17 @@ Station                  empty_rate  Relevés
 
 L'avertissement « interruptions » apparaît quand la sélection couvre plusieurs périodes de collecte séparées.
 
+### `velo map --no-open`
+
+```
+[08:50:03] Carte créée : C:\Users\<utilisateur>\.local\share\velo\vlille\carte_stations.html (267 stations)
+Carte générée : C:\Users\<utilisateur>\.local\share\velo\vlille\carte_stations.html
+Lien : file:///C:/Users/<utilisateur>/.local/share/velo/vlille/carte_stations.html
+[08:50:03] Ouverture dans le navigateur désactivée (--no-open).
+```
+
+Aux lancements suivants, la première ligne devient `Carte mise à jour : ...`.
+
 ---
 
 ## Structure du projet
@@ -391,9 +456,10 @@ projet-velo/
     ├── velo_collect.py       # velo collect
     ├── velo_history.py       # velo history
     ├── velo_query.py         # velo query
+    ├── velo_map.py           # velo map
     ├── velo_logging.py       # messages console + fichier velo.log
     └── test/
-        └── test.py           # tests pytest
+        └── test_.py          # tests pytest
 ```
 
 ---
