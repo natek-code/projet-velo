@@ -1,26 +1,47 @@
+"""Commande `velo query` : métriques calculées sur l'historique collecté."""
+
 import csv
 import logging
 import re
 from bisect import bisect_right
 from datetime import datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 
-from .functions import load_config, get_stations_info
-from .velo_history import lire_date, calculer_periodes, INTERVALLE_PAR_DEFAUT, FACTEUR_ECART
+from .functions import get_stations_info, load_config
+from .velo_history import (
+    FACTEUR_ECART,
+    INTERVALLE_PAR_DEFAUT,
+    calculer_periodes,
+    lire_date,
+)
 
 logger = logging.getLogger(__name__)
 
 JOURS = {
-    "lun": 0, "mon": 0,
-    "mar": 1, "tue": 1,
-    "mer": 2, "wed": 2,
-    "jeu": 3, "thu": 3,
-    "ven": 4, "fri": 4,
-    "sam": 5, "sat": 5,
-    "dim": 6, "sun": 6,
+    "lun": 0,
+    "mon": 0,
+    "mar": 1,
+    "tue": 1,
+    "mer": 2,
+    "wed": 2,
+    "jeu": 3,
+    "thu": 3,
+    "ven": 4,
+    "fri": 4,
+    "sam": 5,
+    "sat": 5,
+    "dim": 6,
+    "sun": 6,
 }
 NOMS_JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
-ENTETES_GROUPE = {None: "Sélection", "station": "Station", "hour": "Heure", "weekday": "Jour", "day": "Jour"}
+ENTETES_GROUPE = {
+    None: "Sélection",
+    "station": "Station",
+    "hour": "Heure",
+    "weekday": "Jour",
+    "day": "Jour",
+}
 METRIQUES_TAUX = ("empty_rate", "full_rate")
 
 
@@ -32,7 +53,9 @@ def lire_borne(texte: str, fin_de_jour: bool = False) -> datetime:
         try:
             valeur = datetime.strptime(texte, "%Y-%m-%d")
         except ValueError:
-            raise ValueError(f"format de date invalide : {texte} (attendu : AAAA-MM-JJ ou AAAA-MM-JJ HH:MM).")
+            raise ValueError(
+                f"format de date invalide : {texte} (attendu : AAAA-MM-JJ ou AAAA-MM-JJ HH:MM)."
+            )
         if fin_de_jour:
             valeur += timedelta(days=1)
     return valeur.astimezone()
@@ -61,11 +84,24 @@ def lire_heures(texte: str) -> tuple[int, int]:
         raise ValueError("plage horaire invalide (exemple : 7-9).")
     debut, fin = int(correspondance.group(1)), int(correspondance.group(2))
     if not 0 <= debut < fin <= 24:
-        raise ValueError("plage horaire invalide : l'heure de début doit être inférieure à celle de fin.")
+        raise ValueError(
+            "plage horaire invalide : l'heure de début doit être inférieure à celle de fin."
+        )
     return debut, fin
 
 
 def lire_selection(args):
+    """Lit les options de sélection de la commande query.
+
+    Args:
+        args: Arguments contenant date, date_from, date_to, days et hours.
+
+    Returns:
+        Tuple (début, fin, jours, heures) ; chaque élément vaut None s'il n'est pas filtré.
+
+    Raises:
+        ValueError: Si une option est invalide ou incohérente.
+    """
     if args.date and (args.date_from or args.date_to):
         raise ValueError("--date ne peut pas être combiné avec --from ou --to.")
     if args.date:
@@ -105,14 +141,27 @@ def lire_lignes(dossier_historique: Path) -> list[tuple]:
                 except ValueError:
                     nb_invalides += 1
                     continue
-                en_service = ligne[4] == "true" and ligne[5] == "true" and ligne[6] == "true"
+                en_service = (
+                    ligne[4] == "true" and ligne[5] == "true" and ligne[6] == "true"
+                )
                 lignes.append((releve, ligne[1], velos, places, en_service))
             if nb_invalides:
-                logger.warning("%s : %d ligne(s) invalide(s) ignorée(s).", fichier_csv.name, nb_invalides)
+                logger.warning(
+                    "%s : %d ligne(s) invalide(s) ignorée(s).",
+                    fichier_csv.name,
+                    nb_invalides,
+                )
     return lignes
 
 
 def libelle_groupe(cle, by: str | None, noms_stations: dict) -> str:
+    """Retourne le libellé affiché pour une clé de regroupement.
+
+    Args:
+        cle: Clé produite par cle_groupe.
+        by: Type de regroupement (None, station, hour, weekday ou day).
+        noms_stations: Informations des stations, utilisées si by vaut 'station'.
+    """
     if by is None:
         return "Ensemble"
     if by == "station":
@@ -125,6 +174,7 @@ def libelle_groupe(cle, by: str | None, noms_stations: dict) -> str:
 
 
 def cle_groupe(releve: datetime, station_id: str, by: str | None):
+    """Retourne la clé de regroupement d'un relevé selon `by`."""
     if by is None:
         return None
     if by == "station":
@@ -137,6 +187,15 @@ def cle_groupe(releve: datetime, station_id: str, by: str | None):
 
 
 def valeur_metrique(groupe: dict, metrique: str) -> float:
+    """Calcule une métrique sur un groupe de relevés.
+
+    Args:
+        groupe: Totaux du groupe (n, velos, places, vides, pleins).
+        metrique: avg_bikes, avg_docks, empty_rate ou full_rate.
+
+    Returns:
+        Moyenne, ou pourcentage pour les taux.
+    """
     n = groupe["n"]
     if metrique == "avg_bikes":
         return groupe["velos"] / n
@@ -148,15 +207,25 @@ def valeur_metrique(groupe: dict, metrique: str) -> float:
 
 
 def formater_valeur(metrique: str, valeur: float) -> str:
+    """Formate une valeur : pourcentage entier pour les taux, une décimale sinon."""
     if metrique in METRIQUES_TAUX:
         return f"{valeur:.0f} %"
     return f"{valeur:.1f}"
 
 
 def handle_query_metric(args) -> int:
+    """Filtre l'historique, regroupe les relevés et affiche les métriques.
+
+    Les résultats sont triés par la première métrique demandée, en ordre décroissant.
+
+    Returns:
+        Code de sortie (0 si succès, 1 si sélection invalide ou vide).
+    """
     config = load_config()
     dossier_historique = Path(config["data"]["folder"]) / "vlille" / "history"
-    intervalle = config.get("collect", {}).get("interval_seconds", INTERVALLE_PAR_DEFAUT)
+    intervalle = config.get("collect", {}).get(
+        "interval_seconds", INTERVALLE_PAR_DEFAUT
+    )
     seuil_vide = config.get("alerts", {}).get("low_bikes", 2)
     seuil_plein = config.get("alerts", {}).get("low_docks", 2)
     ecart = timedelta(seconds=intervalle * FACTEUR_ECART)
@@ -168,11 +237,15 @@ def handle_query_metric(args) -> int:
         return 1
 
     if not dossier_historique.is_dir() or not any(dossier_historique.glob("*.csv")):
-        logger.error("aucun historique enregistré. Lancez `velo collect` pour en créer un.")
+        logger.error(
+            "aucun historique enregistré. Lancez `velo collect` pour en créer un."
+        )
         return 1
     lignes = lire_lignes(dossier_historique)
     if not lignes:
-        logger.error("aucun historique enregistré. Lancez `velo collect` pour en créer un.")
+        logger.error(
+            "aucun historique enregistré. Lancez `velo collect` pour en créer un."
+        )
         return 1
 
     periodes = calculer_periodes(sorted({ligne[0] for ligne in lignes}), ecart)
@@ -205,13 +278,17 @@ def handle_query_metric(args) -> int:
         logger.error("aucune donnée pour cette sélection.")
         print("Périodes disponibles :")
         for p in periodes:
-            print(f"  {p.numero} : {p.debut:%d/%m/%Y %H:%M} au {p.fin:%d/%m/%Y %H:%M} ({p.nombre} relevés)")
+            print(
+                f"  {p.numero} : {p.debut:%d/%m/%Y %H:%M} au {p.fin:%d/%m/%Y %H:%M} ({p.nombre} relevés)"
+            )
         return 1
 
     releves = sorted({ligne[0] for ligne in selection})
     numeros = sorted({numero_periode(r) for r in releves})
-    interruptions = any(b - a >= ecart for a, b in zip(releves, releves[1:]))
-    print(f"Données : périodes {', '.join(str(n) for n in numeros)} - {len(releves)} relevés")
+    interruptions = any(b - a >= ecart for a, b in pairwise(releves))
+    print(
+        f"Données : périodes {', '.join(str(n) for n in numeros)} - {len(releves)} relevés"
+    )
     if interruptions:
         logger.warning("la sélection comporte des interruptions.")
 
@@ -219,7 +296,17 @@ def handle_query_metric(args) -> int:
     groupes: dict = {}
     for releve, station_id, velos, places in selection:
         cle = cle_groupe(releve, station_id, args.by)
-        g = groupes.setdefault(cle, {"n": 0, "velos": 0, "places": 0, "vides": 0, "pleins": 0, "releves": set()})
+        g = groupes.setdefault(
+            cle,
+            {
+                "n": 0,
+                "velos": 0,
+                "places": 0,
+                "vides": 0,
+                "pleins": 0,
+                "releves": set(),
+            },
+        )
         g["n"] += 1
         g["velos"] += velos
         g["places"] += places
@@ -235,14 +322,20 @@ def handle_query_metric(args) -> int:
         reverse=True,
     )
     if args.top:
-        resultats = resultats[:args.top]
+        resultats = resultats[: args.top]
 
     print()
-    entete = f"{ENTETES_GROUPE[args.by]:<22}" + "".join(f"{m:>13}" for m in args.metrics) + f"{'Relevés':>9}"
+    entete = (
+        f"{ENTETES_GROUPE[args.by]:<22}"
+        + "".join(f"{m:>13}" for m in args.metrics)
+        + f"{'Relevés':>9}"
+    )
     print(entete)
     for cle, g in resultats:
         ligne = f"{libelle_groupe(cle, args.by, noms_stations):<22}"
-        ligne += "".join(f"{formater_valeur(m, valeur_metrique(g, m)):>13}" for m in args.metrics)
+        ligne += "".join(
+            f"{formater_valeur(m, valeur_metrique(g, m)):>13}" for m in args.metrics
+        )
         ligne += f"{len(g['releves']):>9}"
         print(ligne)
     return 0

@@ -23,3 +23,9 @@ velo = "projet_velo.main:main"
 [build-system]
 requires = ["uv_build>=0.12.23,<0.13.0"]
 build-backend = "uv_build"
+
+[tool.ruff.lint]
+# règles par défaut + tri des imports + docstrings obligatoires
+extend-select = ["I", "D1"]
+# la console n'affiche pas la trace (FormatConsole) : l'exception reste dans le message
+ignore = ["TRY401"]

@@ -1,9 +1,12 @@
+"""Commande `velo collect` : enregistrement périodique de l'état des stations en CSV."""
+
 import csv
 import logging
-from datetime import datetime, timedelta
-from pathlib import Path
 import re
 import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
 import requests
 
 from .functions import fetch_station_status, load_config
@@ -23,6 +26,18 @@ COLONNES_CSV = [
 
 
 def calculer_fin(args, debut):
+    """Calcule l'heure d'arrêt de la collecte.
+
+    Args:
+        args: Arguments contenant --duration (ex. 3h, 90m, 120s) ou --until.
+        debut: Heure de début de la collecte (avec fuseau).
+
+    Returns:
+        Date de fin, ou None si la collecte n'a pas de limite.
+
+    Raises:
+        ValueError: Si le format est invalide ou si --until est déjà passé.
+    """
     if args.duration:
         verif = re.fullmatch(r"(\d+)([hms])", args.duration.strip().lower())
         if not verif:
@@ -40,13 +55,22 @@ def calculer_fin(args, debut):
         except ValueError:
             raise ValueError('Format de date invalide. Attendu : "AAAA-MM-JJ HH:MM".')
         if date_fin <= debut:
-            raise ValueError("La date --until doit être postérieure à l'heure actuelle.")
+            raise ValueError(
+                "La date --until doit être postérieure à l'heure actuelle."
+            )
         return date_fin
 
     return None
 
 
 def sauvegarder_releve(dossier_historique, maintenant, stations):
+    """Ajoute un relevé au fichier CSV du jour (créé avec son en-tête si besoin).
+
+    Args:
+        dossier_historique: Dossier contenant les fichiers AAAA-MM-JJ.csv.
+        maintenant: Heure du relevé.
+        stations: Liste des stations reçues de station_status.
+    """
     dossier_historique.mkdir(parents=True, exist_ok=True)
     fichier_csv = dossier_historique / f"{maintenant.strftime('%Y-%m-%d')}.csv"
     existe_deja = fichier_csv.is_file()
@@ -69,19 +93,32 @@ def sauvegarder_releve(dossier_historique, maintenant, stations):
             else:
                 signal_iso = date_iso
 
-            writer.writerow([
-                date_iso,
-                s["station_id"],
-                s.get("num_bikes_available", 0),
-                s.get("num_docks_available", 0),
-                str(bool(s.get("is_installed", False))).lower(),
-                str(bool(s.get("is_renting", False))).lower(),
-                str(bool(s.get("is_returning", False))).lower(),
-                signal_iso,
-            ])
+            writer.writerow(
+                [
+                    date_iso,
+                    s["station_id"],
+                    s.get("num_bikes_available", 0),
+                    s.get("num_docks_available", 0),
+                    str(bool(s.get("is_installed", False))).lower(),
+                    str(bool(s.get("is_renting", False))).lower(),
+                    str(bool(s.get("is_returning", False))).lower(),
+                    signal_iso,
+                ]
+            )
 
 
 def handle_collect(args):
+    """Collecte l'état des stations à intervalle régulier.
+
+    S'arrête après --duration, à --until, après un relevé (--once) ou sur Ctrl+C.
+    Un relevé identique au précédent (même last_updated) n'est pas enregistré.
+
+    Args:
+        args: Arguments de la ligne de commande.
+
+    Returns:
+        Code de sortie (0 si succès, 1 si paramètres invalides).
+    """
     config = load_config()
 
     intervalle = (
@@ -108,7 +145,9 @@ def handle_collect(args):
     premier_releve = None
     dernier_releve = None
 
-    logger.info("Démarrage de la collecte, intervalle %s s (Ctrl+C pour arrêter)...", intervalle)
+    logger.info(
+        "Démarrage de la collecte, intervalle %s s (Ctrl+C pour arrêter)...", intervalle
+    )
 
     try:
         while True:
@@ -129,10 +168,22 @@ def handle_collect(args):
                     if premier_releve is None:
                         premier_releve = maintenant
                     dernier_releve = maintenant
-                    logger.info("Relevé #%d enregistré (%d stations).", nb_releves, len(stations))
+                    logger.info(
+                        "Relevé #%d enregistré (%d stations).",
+                        nb_releves,
+                        len(stations),
+                    )
 
-            except (requests.RequestException, KeyError, ValueError, RuntimeError, OSError) as e:
-                logger.error("collecte impossible : %s (nouvel essai au prochain cycle)", e, exc_info=True)
+            except (
+                requests.RequestException,
+                KeyError,
+                ValueError,
+                RuntimeError,
+                OSError,
+            ) as e:
+                logger.exception(
+                    "collecte impossible : %s (nouvel essai au prochain cycle)", e
+                )
 
             if args.once:
                 break
@@ -150,8 +201,14 @@ def handle_collect(args):
     except KeyboardInterrupt:
         logger.info("Arrêt demandé par l'utilisateur.")
 
-    debut_str = premier_releve.strftime("%d/%m/%Y %H:%M:%S") if premier_releve else "aucun"
-    fin_str = dernier_releve.strftime("%d/%m/%Y %H:%M:%S") if dernier_releve else "aucun"
+    debut_str = (
+        premier_releve.strftime("%d/%m/%Y %H:%M:%S") if premier_releve else "aucun"
+    )
+    fin_str = (
+        dernier_releve.strftime("%d/%m/%Y %H:%M:%S") if dernier_releve else "aucun"
+    )
     print(f"Bilan : {nb_releves} relevé(s) | Début : {debut_str} | Fin : {fin_str}")
-    logger.debug("Bilan : %d relevé(s), début %s, fin %s", nb_releves, debut_str, fin_str)
+    logger.debug(
+        "Bilan : %d relevé(s), début %s, fin %s", nb_releves, debut_str, fin_str
+    )
     return 0

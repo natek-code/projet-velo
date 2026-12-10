@@ -22,6 +22,7 @@ class FormatConsole(logging.Formatter):
     """Affichage court dans la console : jamais de trace d'exception."""
 
     def format(self, record: logging.LogRecord) -> str:
+        """Formate un message en '[HH:MM:SS] Préfixe : message'."""
         heure = self.formatTime(record, "%H:%M:%S")
         return f"[{heure}] {PREFIXES.get(record.levelno, '')}{record.getMessage()}"
 
@@ -33,10 +34,14 @@ def configurer_logs(niveau_option: str | None = None) -> None:
     Lève ValueError si le niveau demandé n'existe pas.
     """
     config = load_config() or {}
-    niveau = niveau_option or (config.get("logging") or {}).get("level", NIVEAU_PAR_DEFAUT)
+    niveau = niveau_option or (config.get("logging") or {}).get(
+        "level", NIVEAU_PAR_DEFAUT
+    )
     niveau = str(niveau).upper()
     if niveau not in NIVEAUX:
-        raise ValueError(f"réglage logging.level invalide : {niveau} (valeurs possibles : {', '.join(NIVEAUX)}).")
+        raise ValueError(
+            f"réglage logging.level invalide : {niveau} (valeurs possibles : {', '.join(NIVEAUX)})."
+        )
 
     logger = logging.getLogger(__package__)
     logger.setLevel(niveau)
@@ -53,11 +58,18 @@ def configurer_logs(niveau_option: str | None = None) -> None:
     try:
         dossier.mkdir(parents=True, exist_ok=True)
         fichier = RotatingFileHandler(
-            dossier / NOM_FICHIER_LOG, maxBytes=1_000_000, backupCount=3, encoding="utf-8"
+            dossier / NOM_FICHIER_LOG,
+            maxBytes=1_000_000,
+            backupCount=3,
+            encoding="utf-8",
         )
     except OSError as e:
         logger.warning("impossible d'écrire le fichier de log : %s", e)
         return
-    fichier.setFormatter(logging.Formatter("%(asctime)s %(levelname)-8s %(name)s : %(message)s"))
+    fichier.setFormatter(
+        logging.Formatter("%(asctime)s %(levelname)-8s %(name)s : %(message)s")
+    )
     logger.addHandler(fichier)
-    logger.debug("Logs configurés : niveau %s, fichier %s", niveau, dossier / NOM_FICHIER_LOG)
+    logger.debug(
+        "Logs configurés : niveau %s, fichier %s", niveau, dossier / NOM_FICHIER_LOG
+    )

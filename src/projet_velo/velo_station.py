@@ -1,20 +1,28 @@
-import json
+"""Commande `velo station` : liste et recherche de stations."""
+
 import logging
-from pathlib import Path
 import re
+
 from .functions import *
 
 logger = logging.getLogger(__name__)
 
+
 def handle_station_list(args):
-    stations = sorted(get_stations_info().values(), key = lambda i : int(i["station_id"]))
+    """Affiche toutes les stations, triées par identifiant."""
+    stations = sorted(get_stations_info().values(), key=lambda i: int(i["station_id"]))
     for s in stations:
         print(f"{s['station_id']:<6} {s['name']}")
     return 0
 
 
 def handle_station_search(args):
-    stations = sorted(get_stations_info().values(), key = lambda i : int(i["station_id"]))    
+    """Affiche les stations dont le nom correspond à l'expression régulière args.texte.
+
+    Returns:
+        0 si succès, 1 si l'expression régulière est invalide.
+    """
+    stations = sorted(get_stations_info().values(), key=lambda i: int(i["station_id"]))
     try:
         pattern = re.compile(args.texte, re.IGNORECASE)
     except re.error:

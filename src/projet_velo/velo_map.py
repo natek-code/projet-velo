@@ -1,3 +1,5 @@
+"""Commande `velo map` : carte HTML interactive des stations (folium)."""
+
 import argparse
 import logging
 import webbrowser
@@ -6,12 +8,19 @@ from pathlib import Path
 import folium
 import xyzservices.providers as xyz
 
-from .functions import config, get_stations_info, get_stations_status, verifier_fraicheur
+from .functions import (
+    config,
+    get_stations_info,
+    get_stations_status,
+    verifier_fraicheur,
+)
 
 logger = logging.getLogger(__name__)
 
 
-def _couleur_station(bikes: int, capacity: int, is_renting: bool, is_installed: bool) -> str:
+def _couleur_station(
+    bikes: int, capacity: int, is_renting: bool, is_installed: bool
+) -> str:
     """Retourne une couleur simple selon l'état et le remplissage de la station."""
     if not (is_installed and is_renting):
         return "#6c757d"  # gris : hors service
@@ -22,7 +31,7 @@ def _couleur_station(bikes: int, capacity: int, is_renting: bool, is_installed: 
         return "#d62728"  # rouge : vide
     if ratio < 0.25:
         return "#ff7f0e"  # orange : presque vide
-    return "#2ca02c"      # vert : vélos disponibles
+    return "#2ca02c"  # vert : vélos disponibles
 
 
 def handle_map(args: argparse.Namespace) -> int:
@@ -32,7 +41,9 @@ def handle_map(args: argparse.Namespace) -> int:
 
     infos = get_stations_info()
     if not infos:
-        logger.error("Impossible de charger station_information.json. Lancez 'velo refresh'.")
+        logger.error(
+            "Impossible de charger station_information.json. Lancez 'velo refresh'."
+        )
         return 1
 
     statuts = get_stations_status()
@@ -69,9 +80,16 @@ def handle_map(args: argparse.Namespace) -> int:
 
     centre_lat = sum(p[2] for p in points) / len(points)
     centre_lon = sum(p[3] for p in points) / len(points)
-    logger.debug("Centre de la carte calculé : (%f, %f) sur %d stations.", centre_lat, centre_lon, len(points))
+    logger.debug(
+        "Centre de la carte calculé : (%f, %f) sur %d stations.",
+        centre_lat,
+        centre_lon,
+        len(points),
+    )
 
-    carte = folium.Map(location=[centre_lat, centre_lon], zoom_start=13, tiles=xyz.Esri.WorldGrayCanvas)
+    carte = folium.Map(
+        location=[centre_lat, centre_lon], zoom_start=13, tiles=xyz.Esri.WorldGrayCanvas
+    )
 
     for station_id, nom, lat, lon, bikes, docks, capacite, couleur in points:
         popup_html = (
@@ -92,7 +110,10 @@ def handle_map(args: argparse.Namespace) -> int:
             tooltip=f"{nom} — {bikes} vélos / {docks} places",
         ).add_to(carte)
 
-    dossier_sortie = Path(config.get("data", {}).get("folder", Path.home() / ".local/share/velo")) / "vlille"
+    dossier_sortie = (
+        Path(config.get("data", {}).get("folder", Path.home() / ".local/share/velo"))
+        / "vlille"
+    )
     dossier_sortie.mkdir(parents=True, exist_ok=True)
     fichier_carte = (dossier_sortie / "carte_stations.html").resolve()
 
