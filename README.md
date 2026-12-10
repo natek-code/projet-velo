@@ -255,55 +255,7 @@ Fichiers créés dans le dossier de données :
 
 ## Tests
 
-Les tests sont dans `src/projet_velo/test/test.py` et utilisent **pytest**. Les appels à l'API sont simulés (`unittest.mock`) : **les tests ne demandent pas de connexion internet**.
-
-> Les modules lisent `config.yaml` au chargement : lancez `velo init` une fois avant les tests.
-
-### Lancer les tests
-
-```powershell
-uv run --with pytest pytest src/projet_velo/test/test.py -v
-```
-
-### Ce qui est testé
-
-| Test | Vérifie |
-|---|---|
-| `test_recuperation_statuts_succes` | Lecture du flux GBFS puis du flux `station_status` |
-| `test_recuperation_statuts_flux_introuvable` | `ValueError` si le flux `station_status` n'existe pas |
-| `test_calcul_statut` | Comptage des stations, en service, vides, pleines, vélos et places |
-| `test_station_recherche` | Recherche trouvée, recherche sans résultat, expression régulière invalide |
-| `test_favoris_ajout_et_suppression` | Ajout, refus des doublons, suppression, limite de 10 favoris |
-| `test_calcul_alertes` | Stations hors service / vides / pleines, et seuil `--low-bikes` |
-| `test_calculer_fin_valide` (×2) | Durées `3h` et `90m` |
-| `test_calculer_fin_invalide` (×2) | Durée `abc` refusée, date `--until` passée refusée |
-| `test_sauvegarder_releve_csv` | En-tête et contenu d'une ligne du CSV |
-| `test_calculer_periodes` | Découpage des relevés en périodes |
-| `test_lire_heures_valides` / `_invalides` (×3) | Plage `7-9` acceptée, `9-7` et `matin` refusées |
-| `test_valeur_metrique` | Calcul de `avg_bikes`, `avg_docks`, `empty_rate`, `full_rate` |
-
-### Résultat attendu
-
-```
-16 passed in 1.83s
-```
-
-### Tests manuels conseillés
-
-| Commande | Résultat attendu |
-|---|---|
-| `uv run velo station search "[invalide"` | `Erreur : expression régulière invalide : [invalide` |
-| `uv run velo collect --interval 30 --once` | `Erreur : l'intervalle minimum est de 60 secondes (reçu : 30).` |
-| `uv run velo collect --duration abc` | `Erreur : Format de durée invalide (exemples : 3h, 90m, 120s).` |
-| `uv run velo favorites add 99999` | `Erreur : l'id de la station n'existe pas : 99999` |
-| `uv run velo favorites remove 25` (pas en favori) | `Erreur : l'id de cette station n'est pas dans la liste de vos favoris : 25` |
-| `uv run velo query --hours 9-7` | `Erreur : plage horaire invalide : l'heure de début doit être inférieure à celle de fin.` |
-| `uv run velo query --date 2026-12-04 --from 2026-12-01` | `Erreur : --date ne peut pas être combiné avec --from ou --to.` |
-| `uv run velo history --from 2026-12-10 --to 2026-12-01` | `Erreur : --from doit être antérieur ou égal à --to.` |
-| `uv run velo dashboard --refresh 10` | `Avertissement : rafraîchissement de 10 s trop court : 60 s utilisées.` |
-| `uv run velo collect --once` (sans internet) | `Erreur : collecte impossible ...` puis `Bilan : 0 relevé(s)` |
-
----
+La commande pour lancer les tests est : pytest
 
 ## Résultats attendus
 
