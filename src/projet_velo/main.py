@@ -13,9 +13,11 @@ from .dashboard import handle_dashboard
 from .velo_collect import handle_collect
 from .velo_history import handle_history
 from .velo_query import handle_query_metric
+from .velo_map import handle_map
 from .velo_logging import NIVEAUX, configurer_logs
 
 logger = logging.getLogger(__name__)
+
 
 def entier_positif(texte: str) -> int:
     """Type argparse : entier strictement positif (pour --top)."""
@@ -121,6 +123,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
     query_p.add_argument("--top", type=entier_positif, default=None, help="N'afficher que les N premiers résultats")
 
+    # velo map [--open | --no-open]
+    map_p = subparsers.add_parser("map", help="Afficher une carte des stations")
+    browser_group = map_p.add_mutually_exclusive_group()
+    browser_group.add_argument(
+        "--open",
+        dest="open_browser",
+        action="store_true",
+        default=True,
+        help="Ouvrir la carte dans le navigateur (défaut)",
+    )
+    browser_group.add_argument(
+        "--no-open",
+        dest="open_browser",
+        action="store_false",
+        help="Ne pas ouvrir la carte dans le navigateur",
+    )
+
     return parser
 
 
@@ -192,6 +211,8 @@ def executer(args: argparse.Namespace) -> int:
             return handle_history(args)
         case "query":
             return handle_query_metric(args)
+        case "map":
+            return handle_map(args)
         case _:
             return 1
 
