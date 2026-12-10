@@ -299,16 +299,6 @@ Résultat attendu :
 16 passed in 0.43s
 ```
 
-Le style du code se vérifie avec **ruff** (règles définies dans `pyproject.toml`) :
-
-```powershell
-uvx ruff check src
-```
-
-```powershell
-uvx ruff format --check src
-```
-
 ---
 
 ## Résultats attendus
